@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>InvestGroup</title>
+<style>body{background:#0b0c0e;color:#e8eaf0;font:14px system-ui;margin:0 auto;padding:14px;max-width:560px}h3{color:#c8f04a;margin:18px 0 6px}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:9px;margin:3px 0;border-radius:8px;border:1px solid #333;background:#15171d;color:inherit}button{background:#c8f04a;color:#000}p{border-bottom:1px solid #222;padding-bottom:6px;margin:6px 0}small{color:#9ca3af}</style></head><body>
+<h2>InvestGroup</h2><div id="top"></div>
+<h3>New transaction</h3>
+<select id="type" onchange="form()"><option value="member">Add member</option><option value="in">Contribution</option><option value="out">Withdrawal</option><option value="invest">Open investment</option><option value="close">Close investment</option><option value="loan">Issue loan</option><option value="repay">Loan repayment</option><option value="expense">Expense</option><option value="off">Write off loan</option><option value="sacco">Pay from Sacco fund</option></select>
+<input id="name" placeholder="Name / description"><select id="role"><option>member</option><option>treasurer</option><option>admin</option></select><select id="mem"></select><select id="item"></select>
+<input id="amt" type="number" inputmode="numeric" placeholder="Amount"><input id="rate" type="number" placeholder="Interest rate %"><label id="dl">Date<input id="date" type="date"></label><label id="due">Due date<input id="dd" type="date"></label>
+<button onclick="submit()">Save</button><div id="msg"></div>
+<h3>Members</h3><div id="mems"></div><h3>Investments and loans</h3><div id="items"></div>
+<h3>Sacco fund</h3><div id="fund"></div><h3>Ledger</h3><small>Cash, loans and investments: + adds, − reduces. Capital, Sacco fund and Income run the other way: − adds to it, + takes from it (withdrawal, expense, write-off, auto-repayment).</small><div id="log"></div>
+<h3>Data</h3><button onclick="backup()">Export backup</button><label>Import backup (old or new)<input type="file" accept=".json" onchange="load(this.files[0])"></label>
+<script>
+const U=100,KEY='ig3';
+let DB={v:3,members:[],events:[]};
+try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){}
+const $=id=>document.getElementById(id),today=()=>new Date().toLocaleDateString('en-CA');
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>n.toLocaleString('en'),floor=n=>Math.floor(n/U+1e-9)*U,near=n=>Math.round(n/U)*U;
+function split(total,w){const sum=w.reduce((a,b)=>a+b,0);if(!sum)return w.map(()=>0);
+ const t=Math.abs(total),sg=Math.sign(total),ex=w.map(x=>t*x/sum),o=ex.map(floor);
+ const order=ex.map((x,i)=>i).sort((a,b)=>(ex[b]-o[b])-(ex[a]-o[a])||a-b);
+ let left=t-o.reduce((a,b)=>a+b,0);for(let k=0;left>0;k++){o[order[k%order.length]]+=U;left-=U}
+ return o.map(x=>x*sg)}
+// Every figure is a sum of ledger lines
+const bal=(b,upto)=>DB.events.reduce((s,e)=>upto&&e.date>upto?s:s+e.lines.reduce((a,l)=>l[0]===b?a+l[1]:a,0),0);
+const reversed=e=>DB.events.some(x=>x.rev===e.no);
+const live=()=>DB.events.filter(e=>!e.rev&&!reversed(e));
+const items=t=>live().filter(e=>e.type===t).map(e=>e.meta);
+const capital=(m,d)=>0-bal('CAP:'+m,d);
+const shares=d=>Object.fromEntries(DB.members.map(m=>[m.id,Math.max(0,capital(m.id,d))]).filter(x=>x[1]));
+const interestDue=l=>l.interest-live().reduce((s,e)=>s+(e.meta.ref===l.id?e.meta.int||0:0),0);
+const overdue=(m,d)=>items('loan').filter(l=>l.borrower===m&&l.due<d&&bal('LOAN:'+l.id)>0).sort((a,b)=>a.due.localeCompare(b.due));
+// Credit an earning, then take any overdue loan from it as its own line
+function earn(L,m,v,why,d,skip){if(!v)return;L.push(['CAP:'+m,-v,why]);let left=v;
+ for(const l of overdue(m,d)){if(left<=0)break;if(l.id===skip)continue;
+  const b='LOAN:'+l.id,owed=bal(b)+L.reduce((a,x)=>x[0]===b?a+x[1]:a,0),take=Math.min(left,owed);
+  if(take>0){L.push(['CAP:'+m,take,'auto-repayment'],[b,-take,'auto-repayment']);left-=take}}}
+function share(L,total,sh,why,d,skip){const ids=Object.keys(sh),cut=split(total,ids.map(i=>sh[i]));ids.forEach((id,i)=>earn(L,id,cut[i],why,d,skip))}
+// Payouts are rounded down to 100; what is left over goes to the Sacco fund, named by source
+const toFund=(L,v,why)=>{if(v>0)L.push(['FUND',-v,why])};
+function give(L,total,ids,w,why,d,skip){const sum=w.reduce((a,b)=>a+b,0);let cum=0,sent=0;
+ ids.forEach((id,i)=>{const x=total*w[i]/sum,f=floor(x);earn(L,id,f,why,d,skip);
+  cum+=x-f;const c=Math.round(cum)-sent;sent+=c;toFund(L,c,why+' remainder, '+mn(id))})}
+// Fund references follow ledger order, which never changes
+const fundRows=()=>DB.events.flatMap(e=>e.lines.filter(l=>l[0]==='FUND').map(l=>[e,l])).map((r,i)=>['SF-'+String(i+1).padStart(6,'0'),...r]);
+function post(type,date,memo,lines,meta={},rev){
+ lines=lines.filter(l=>l[1]);
+ if(lines.reduce((s,l)=>s+l[1],0)!==0)throw Error('Entry does not balance');
+ const no='EV-'+String(DB.events.length+1).padStart(6,'0');
+ DB.events.push({no,date,type,memo,lines,meta,rev});save()}
+function save(){localStorage.setItem(KEY,JSON.stringify(DB));draw()}
+const mn=id=>(DB.members.find(m=>m.id===id)||{}).name||'?';
+function label(b){const[t,id]=b.split(':');if(t==='CAP')return'Capital '+mn(id);
+ if(t==='LOAN')return'Loan '+mn((DB.events.find(e=>e.meta.id===id)||{meta:{}}).meta.borrower);
+ if(t==='INV')return'Investment '+((DB.events.find(e=>e.meta.id===id)||{meta:{}}).meta.name||'');
+ return t==='CASH'?'Cash':t==='FUND'?'Sacco fund':'Income not shared'}
+function submit(){try{
+ const t=$('type').value,d=$('date').value||today(),m=$('mem').value,name=$('name').value.trim(),a=Number($('amt').value),id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),L=[];
+ const need=(c,x)=>{if(!c)throw Error(x)},whole=v=>need(v>0&&v%U===0,'Amount must be in steps of '+U),cash=v=>need(v<=bal('CASH'),'Not enough cash');
+ if(t==='member'){need(name,'Enter a name');DB.members.push({id,name,role:$('role').value});save()}
+ else if(t==='in'){whole(a);need(m,'Pick a member');need(!overdue(m,d).length,'Blocked: overdue loan');post(t,d,mn(m)+' → Cash',[['CASH',a],['CAP:'+m,-a,'contribution']])}
+ else if(t==='out'){whole(a);cash(a);need(a<=capital(m),'More than their capital');post(t,d,'Cash → '+mn(m),[['CAP:'+m,a,'withdrawal'],['CASH',-a]])}
+ else if(t==='invest'){whole(a);cash(a);need(name,'Enter a name');const sh=shares(d);need(Object.keys(sh).length,'No capital on that date');post(t,d,'Cash → '+name,[['INV:'+id,a],['CASH',-a]],{id,name,shares:sh})}
+ else if(t==='close'){const i=items('invest').find(i=>i.id===$('item').value);need(i,'Pick an investment');need(a>=0&&a%U===0&&$('amt').value,'Enter the amount received');
+  const cost=bal('INV:'+i.id),gain=a-cost;L.push(['CASH',a],['INV:'+i.id,-cost],['INCOME',-gain],['INCOME',gain]);
+  const adm=DB.members.filter(x=>x.role!=='member'),raw=gain>0&&adm.length?Math.floor(gain*3/100):0,bonus=floor(raw);
+  if(bonus)give(L,bonus,adm.map(x=>x.id),adm.map(()=>1),'admin bonus',d);
+  toFund(L,raw-bonus,'admin bonus remainder');
+  const ids=Object.keys(i.shares);if(gain>0)give(L,gain-raw,ids,ids.map(k=>i.shares[k]),'profit share',d);else share(L,gain,i.shares,'loss share',d);post(t,d,i.name+' → Cash',L,{ref:i.id})}
+ else if(t==='loan'){whole(a);cash(a);need(m&&$('dd').value,'Pick borrower and due date');const rate=Number($('rate').value||10);
+  post(t,d,'Cash → Loan '+mn(m),[['LOAN:'+id,a],['CASH',-a]],{id,borrower:m,due:$('dd').value,interest:floor(a*rate/100),shares:shares(d)})}
+ else if(t==='repay'){const l=items('loan').find(l=>l.id===$('item').value);need(l,'Pick a loan');whole(a);
+  const p=bal('LOAN:'+l.id),pr=Math.min(a,p),int=a-pr;need(int<=interestDue(l),'Too much. The most this loan can take is '+fmt(p+interestDue(l)));
+  L.push(['CASH',a],['LOAN:'+l.id,-pr,'repayment'],['INCOME',-int],['INCOME',int]);
+  const raw=Math.floor(int/10),bonus=floor(raw),ids=Object.keys(l.shares);earn(L,l.borrower,bonus,'borrower bonus',d,l.id);toFund(L,raw-bonus,'borrower bonus remainder, '+mn(l.borrower));
+  if(int)give(L,int-raw,ids,ids.map(k=>l.shares[k]),'loan interest',d,l.id);
+  post(t,d,mn(l.borrower)+' → Cash (loan)',L,{ref:l.id,int})}
+ else if(t==='expense'){whole(a);cash(a);need(name,'Describe it');const sh=shares(d),ids=Object.keys(sh);need(ids.length,'No capital');
+  split(a,ids.map(i=>sh[i])).forEach((v,k)=>L.push(['CAP:'+ids[k],v,'expense']));L.push(['CASH',-a]);post(t,d,'Cash → '+name,L)}
+ else if(t==='sacco'){whole(a);cash(a);need(name,'Describe it');need(a<=0-bal('FUND'),'Not enough in the Sacco fund');post(t,d,'Sacco fund → '+name,[['FUND',a,'spent: '+name],['CASH',-a]])}
+ else{const l=items('loan').find(l=>l.id===$('item').value);need(l,'Pick a loan');const p=bal('LOAN:'+l.id),sh=shares(d),ids=Object.keys(sh);need(p>0&&ids.length,'Nothing to write off');
+  split(p,ids.map(i=>sh[i])).forEach((v,k)=>L.push(['CAP:'+ids[k],v,'write-off']));L.push(['LOAN:'+l.id,-p]);post(t,d,'Write-off Loan '+mn(l.borrower),L,{ref:l.id})}
+ $('msg').textContent='Saved';$('amt').value=$('name').value='';
+}catch(e){$('msg').textContent=e.message}}
+let armed;
+function reverse(no){const e=DB.events.find(x=>x.no===no),m=$('msg');
+ if(armed!==no){armed=no;draw();return}armed=null;
+ const keys=x=>x.lines.map(l=>l[0]).filter(k=>/^(LOAN|INV):/.test(k)).concat(x.meta.ref?[(x.type==='close'?'INV:':'LOAN:')+x.meta.ref]:[]);
+ const mine=keys(e),later=live().filter(x=>x.no>no&&keys(x).some(k=>mine.includes(k)));
+ if(later.length){m.textContent='Reverse these later entries first, newest first: '+later.map(x=>x.no).reverse().join(', ');m.scrollIntoView();return}
+ const lines=e.lines.map(l=>[l[0],-l[1],l[2]]);
+ if(lines.some(l=>!/^(CAP|INCOME|FUND)/.test(l[0])&&bal(l[0])+lines.reduce((a,x)=>x[0]===l[0]?a+x[1]:a,0)<0))return void(m.textContent='This would make a bucket negative.');
+ if(bal('FUND')+lines.reduce((a,x)=>x[0]==='FUND'?a+x[1]:a,0)>0)return void(m.textContent='The Sacco fund has already spent this.');
+ post(e.type,today(),'Reversal of '+no,lines,{},no)}
+const opt=(v,t)=>'<option value="'+v+'">'+esc(t)+'</option>';
+function form(){const t=$('type').value,show=(id,on)=>$(id).style.display=on?'':'none';
+ show('name',['member','invest','expense','sacco'].includes(t));show('role',t==='member');show('mem',['in','out','loan'].includes(t));
+ show('item',['close','repay','off'].includes(t));show('amt',!['member','off'].includes(t));show('rate',t==='loan');show('due',t==='loan');show('dl',t!=='member');
+ $('item').innerHTML=(t==='close'?items('invest').filter(i=>bal('INV:'+i.id)>0).map(i=>opt(i.id,i.name)):items('loan').filter(l=>bal('LOAN:'+l.id)+interestDue(l)>0).map(l=>opt(l.id,mn(l.borrower)+' · '+fmt(bal('LOAN:'+l.id)+interestDue(l))+' owed'))).join('')}
+function draw(){
+ $('top').innerHTML='<p>Cash <b>'+fmt(bal('CASH'))+'</b><br>Sacco fund <b>'+fmt(0-bal('FUND'))+'</b><br>Income not shared <b>'+fmt(0-bal('INCOME'))+'</b></p>'+(DB.check?'<p><b>Import check</b><br>'+DB.check.map(esc).join('<br>')+'</p>':'');
+ $('mem').innerHTML=DB.members.map(m=>opt(m.id,m.name)).join('');form();
+ $('mems').innerHTML=DB.members.map(m=>'<p>'+esc(m.name)+' <b style="float:right">'+fmt(capital(m.id))+'</b></p>').join('');
+ $('items').innerHTML=items('invest').filter(i=>bal('INV:'+i.id)).map(i=>'<p>'+esc(i.name)+': '+fmt(bal('INV:'+i.id))+'</p>').join('')+items('loan').filter(l=>bal('LOAN:'+l.id)+interestDue(l)).map(l=>'<p>Loan '+esc(mn(l.borrower))+': '+fmt(bal('LOAN:'+l.id))+' principal, '+fmt(interestDue(l))+' interest, due '+l.due+'</p>').join('');
+ $('fund').innerHTML=fundRows().reverse().map(([ref,e,l])=>'<p><b>'+ref+'</b> · '+e.no+' · '+e.date+'<br>'+esc(l[2])+'<b style="float:right">'+(l[1]<0?'+':'−')+fmt(Math.abs(l[1]))+'</b></p>').join('');
+ $('log').innerHTML=[...DB.events].reverse().map(e=>'<p><b>'+e.no+'</b> '+e.date+'<br>'+esc(e.memo)+'<br><small>'+e.lines.map(l=>esc(label(l[0]))+' '+(l[1]>0?'+':'−')+fmt(Math.abs(l[1]))+(l[2]?' ('+l[2]+')':'')).join('<br>')+'</small>'+(e.rev||reversed(e)||e.type==='opening'?'':'<button onclick="reverse(\''+e.no+'\')">'+(armed===e.no?'Tap again to reverse':'Reverse')+'</button>')+'</p>').join('')}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'}));a.download='InvestGroup-'+today()+'.json';a.click()}
+// Old backups come in as one balanced opening entry
+function convert(o){
+ const tx=o.transactions||[],inv=o.investments||[],loans=o.loans||[],sum=f=>tx.filter(f).reduce((s,t)=>s+t.amount,0);
+ const cash=sum(t=>['contribution','return'].includes(t.type)||t.type==='loan_repayment'&&!t.isAutoRepay)+inv.filter(i=>i.status==='closed').reduce((s,i)=>s+i.currentValue,0)-sum(t=>['withdrawal','expense'].includes(t.type))-inv.reduce((s,i)=>s+i.amount,0)-loans.reduce((s,l)=>s+l.amount,0);
+ DB={v:3,members:o.members.map(m=>({id:m.id,name:m.name,role:m.role||'member'})),events:[]};
+ const report=[];const add=(type,memo,lines,meta)=>{lines.push(['INCOME',-lines.reduce((s,l)=>s+l[1],0)]);post(type,today(),memo,lines,meta)};
+ add('opening','Opening cash and capital',[['CASH',near(cash)],...o.members.map(m=>['CAP:'+m.id,-near((m.capitalAccount||{}).balance||0),'opening'])]);
+ inv.filter(i=>i.status!=='closed').forEach(i=>{const sh={};(i.contributions||[]).forEach(c=>sh[c.memberId]=(sh[c.memberId]||0)+c.amount);add('invest','Opening: '+i.name,[['INV:'+i.id,near(i.amount)]],{id:i.id,name:i.name,shares:sh})});
+ loans.filter(l=>!l.writtenOff).forEach(l=>{const due=l.amount*(1+l.rate/100)-l.repaid;if(due<=0)return;
+  add('loan','Opening loan: '+l.borrower,[['LOAN:'+l.id,near(Math.max(0,l.amount-l.repaid))]],{id:l.id,borrower:l.borrowerMemberId,due:l.dueDate||'9999-12-31',interest:near(Math.min(due,l.amount*l.rate/100)),shares:Object.fromEntries((l.equitySnapshot||[]).map(e=>[e.memberId,e.pctEquity]))})});
+ const row=(n,was,now)=>report.push(n+': old '+fmt(Math.round(was))+', new '+fmt(now));
+ row('Cash',cash,bal('CASH'));o.members.forEach(m=>row(m.name,(m.capitalAccount||{}).balance||0,capital(m.id)));
+ report.push('Income not shared (balancing figure): '+fmt(0-bal('INCOME')));
+ DB.check=report;save()}
+async function load(f){try{const o=JSON.parse(await f.text());if(o.v===3){DB=o;save()}else if(DB.events.length)$('msg').textContent='Old backups can only be imported into an empty app';else convert(o)}catch(e){$('msg').textContent='Import failed: '+e.message}}
+$('date').value=today();draw();
+</script></body></html>
