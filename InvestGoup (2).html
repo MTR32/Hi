@@ -1,0 +1,203 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>InvestGroup</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap" rel="stylesheet"><style>
+:root{--ink:#f2f7ff;--dim:#a9bbd6;--cash:#3fd0c9;--inv:#7c8cff;--loan:#ffb36b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0 auto;max-width:560px;min-height:100vh;padding:16px 14px calc(100px + env(safe-area-inset-bottom));font:14px Sora,system-ui,sans-serif;color:var(--ink);background:#0d1b35}
+body::before,body::after{content:"";position:fixed;width:75vmax;height:75vmax;border-radius:42% 58% 63% 37%;filter:blur(60px);opacity:.4;z-index:-1;}
+body::before{background:#1d7f8c;top:-25vmax;left:-30vmax}body::after{background:#5a3fa8;bottom:-30vmax;right:-30vmax;}
+
+.glass,p,select,input,nav{background:linear-gradient(160deg,#ffffff24,#ffffff0a);border:1px solid #ffffff2e;box-shadow:inset 0 1px 0 #ffffff40,0 8px 24px #0004;}
+p{border-radius:18px;padding:13px 15px;margin:9px 0;line-height:1.7}
+h2{margin:0 0 12px}h3{margin:20px 0 6px;font-size:15px}small{color:var(--dim)}
+input,select,button{width:100%;font:inherit;color:inherit;padding:13px;margin:5px 0;border-radius:14px}option{color:#000}
+button{border:0;background:linear-gradient(135deg,var(--cash),var(--inv));color:#071426;font-weight:700;cursor:pointer;transition:transform .15s}button:active{transform:scale(.96)}
+:focus-visible{outline:2px solid var(--cash);outline-offset:2px}
+section{display:none}section.on{display:block;animation:in .35s ease}@keyframes in{from{opacity:0;transform:translateX(18px)}}
+#vessels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.v{position:relative;height:170px;border-radius:14px 14px 32px 32px;overflow:hidden;isolation:isolate;text-align:center;padding-top:14px}
+.v b{display:block;font-size:14px;margin-top:5px}
+.v i{position:absolute;z-index:-1;left:-50%;width:200%;aspect-ratio:1;border-radius:43%;opacity:.7;top:100%;animation:rise 1s ease forwards}
+@keyframes rise{to{top:var(--top)}}
+nav{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:532px;margin:auto;display:flex;border-radius:30px;padding:5px;z-index:5}
+nav button{background:none;color:var(--dim);margin:0;position:relative;font-size:12px}nav button.on{color:var(--ink)}
+#pill{position:absolute;top:5px;bottom:5px;left:5px;width:calc(25% - 2.5px);border-radius:26px;background:#ffffff2b;transition:transform .4s cubic-bezier(.3,1.4,.5,1)}
+details summary{cursor:pointer;list-style:none}details div{margin-top:8px;font-size:12px;color:var(--dim)}
+#msg{position:fixed;left:20px;right:20px;top:14px;max-width:520px;margin:auto;padding:13px;border-radius:16px;background:#f2f7ff;color:#0d1b35;font-weight:600;z-index:9;animation:in .3s}#msg:empty{display:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.v i{top:var(--top)}}
+#type{display:none}.chips{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.chips button,.filters button{margin:0;padding:10px 2px;font-size:11px;background:#ffffff14;color:var(--ink);border:1px solid #ffffff2e}
+.chips button.on,.filters button.on{background:var(--cash);color:#071426}.filters{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#pre:empty{display:none}#pre.bad{background:#7a1f2e}.tag{font-size:10px;border-radius:9px;padding:2px 7px;margin-left:6px;background:var(--loan);color:#071426}.tag.late{background:#ff6b7d}
+.v{cursor:pointer}#worth{text-align:center}#worth b{display:block;font-size:30px}.flash{outline:2px solid var(--loan)}#items button{padding:8px;margin:6px 0 0}
+</style></head><body>
+<h2>InvestGroup</h2><div id="msg" role="status"></div><section class="on"><div id="worth"></div><div id="vessels"></div><div id="top"></div><h3>Investments and loans</h3><div id="items"></div><h3>Data</h3><button onclick="backup()">Export backup</button><label>Import backup (old or new)<input type="file" accept=".json" onchange="load(this.files[0])"></label>
+</section><section><h3>New transaction</h3>
+<div class="chips" id="chips"></div><select id="type" onchange="form()"><option value="member">Add member</option><option value="in">Contribution</option><option value="out">Withdrawal</option><option value="invest">Open investment</option><option value="close">Close investment</option><option value="loan">Issue loan</option><option value="repay">Loan repayment</option><option value="expense">Expense</option><option value="off">Write off loan</option><option value="sacco">Pay from Sacco fund</option></select>
+<input id="name" placeholder="Name / description"><select id="role"><option>member</option><option>treasurer</option><option>admin</option></select><select id="mem"></select><select id="item"></select>
+<input id="amt" type="number" inputmode="numeric" placeholder="Amount"><input id="rate" type="number" placeholder="Interest rate %"><label id="dl">Date<input id="date" type="date"></label><label id="due">Due date<input id="dd" type="date"></label>
+<p id="pre" aria-live="polite"></p><button onclick="submit();preview()">Save</button>
+</section><section><h3>Members</h3><small>Tap a member to see their statement.</small><div id="mems"></div></section><section><h3>Sacco fund</h3><div id="fund"></div><h3>Ledger</h3><small>Cash, loans and investments: + adds, − reduces. Capital, Sacco fund and Income run the other way: − adds to it, + takes from it (withdrawal, expense, write-off, auto-repayment).</small><div class="filters" id="filters"></div><input id="find" placeholder="Search EV number or name" oninput="filterLog()"><div id="log"></div>
+</section><nav><span id="pill"></span><button onclick="tab(0)" class=on>Home</button><button onclick="tab(1)">Record</button><button onclick="tab(2)">Members</button><button onclick="tab(3)">Ledger</button></nav><script>
+const U=100,KEY='ig3';
+let DB={v:3,members:[],events:[]};
+try{DB=JSON.parse(localStorage.getItem(KEY))||DB}catch(e){}
+const $=id=>document.getElementById(id),today=()=>new Date().toLocaleDateString('en-CA');
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>n.toLocaleString('en'),floor=n=>Math.floor(n/U+1e-9)*U,near=n=>Math.round(n/U)*U;
+function split(total,w){const sum=w.reduce((a,b)=>a+b,0);if(!sum)return w.map(()=>0);
+ const t=Math.abs(total),sg=Math.sign(total),ex=w.map(x=>t*x/sum),o=ex.map(floor);
+ const order=ex.map((x,i)=>i).sort((a,b)=>(ex[b]-o[b])-(ex[a]-o[a])||a-b);
+ let left=t-o.reduce((a,b)=>a+b,0);for(let k=0;left>0;k++){o[order[k%order.length]]+=U;left-=U}
+ return o.map(x=>x*sg)}
+// Every figure is a sum of ledger lines
+const bal=(b,upto)=>DB.events.reduce((s,e)=>upto&&e.date>upto?s:s+e.lines.reduce((a,l)=>l[0]===b?a+l[1]:a,0),0);
+const reversed=e=>DB.events.some(x=>x.rev===e.no);
+const live=()=>DB.events.filter(e=>!e.rev&&!reversed(e));
+const items=t=>live().filter(e=>e.type===t).map(e=>e.meta);
+const capital=(m,d)=>0-bal('CAP:'+m,d);
+const shares=d=>Object.fromEntries(DB.members.map(m=>[m.id,Math.max(0,capital(m.id,d))]).filter(x=>x[1]));
+const interestDue=l=>l.interest-live().reduce((s,e)=>s+(e.meta.ref===l.id?e.meta.int||0:0),0);
+const overdue=(m,d)=>items('loan').filter(l=>l.borrower===m&&l.due<d&&bal('LOAN:'+l.id)>0).sort((a,b)=>a.due.localeCompare(b.due));
+// Credit an earning, then take any overdue loan from it as its own line
+function earn(L,m,v,why,d,skip){if(!v)return;L.push(['CAP:'+m,-v,why]);let left=v;
+ for(const l of overdue(m,d)){if(left<=0)break;if(l.id===skip)continue;
+  const b='LOAN:'+l.id,owed=bal(b)+L.reduce((a,x)=>x[0]===b?a+x[1]:a,0),take=Math.min(left,owed);
+  if(take>0){L.push(['CAP:'+m,take,'auto-repayment'],[b,-take,'auto-repayment']);left-=take}}}
+function share(L,total,sh,why,d,skip){const ids=Object.keys(sh),cut=split(total,ids.map(i=>sh[i]));ids.forEach((id,i)=>earn(L,id,cut[i],why,d,skip))}
+// Payouts are rounded down to 100; what is left over goes to the Sacco fund, named by source
+const toFund=(L,v,why)=>{if(v>0)L.push(['FUND',-v,why])};
+function give(L,total,ids,w,why,d,skip){const sum=w.reduce((a,b)=>a+b,0);let cum=0,sent=0;
+ ids.forEach((id,i)=>{const x=total*w[i]/sum,f=floor(x);earn(L,id,f,why,d,skip);
+  cum+=x-f;const c=Math.round(cum)-sent;sent+=c;toFund(L,c,why+' remainder, '+mn(id))})}
+// Fund references follow ledger order, which never changes
+const fundRows=()=>DB.events.flatMap(e=>e.lines.filter(l=>l[0]==='FUND').map(l=>[e,l])).map((r,i)=>['SF-'+String(i+1).padStart(6,'0'),...r]);
+function post(type,date,memo,lines,meta={},rev){
+ lines=lines.filter(l=>l[1]);
+ if(lines.reduce((s,l)=>s+l[1],0)!==0)throw Error('Entry does not balance');
+ const no='EV-'+String(DB.events.length+1).padStart(6,'0');
+ DB.events.push({no,date,type,memo,lines,meta,rev});save()}
+function save(){localStorage.setItem(KEY,JSON.stringify(DB));draw()}
+const mn=id=>(DB.members.find(m=>m.id===id)||{}).name||'?';
+function label(b){const[t,id]=b.split(':');if(t==='CAP')return'Capital '+mn(id);
+ if(t==='LOAN')return'Loan '+mn((DB.events.find(e=>e.meta.id===id)||{meta:{}}).meta.borrower);
+ if(t==='INV')return'Investment '+((DB.events.find(e=>e.meta.id===id)||{meta:{}}).meta.name||'');
+ return t==='CASH'?'Cash':t==='FUND'?'Sacco fund':'Income not shared'}
+function submit(){try{
+ const t=$('type').value,d=$('date').value||today(),m=$('mem').value,name=$('name').value.trim(),a=Number($('amt').value),id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),L=[];
+ const need=(c,x)=>{if(!c)throw Error(x)},whole=v=>need(v>0&&v%U===0,'Amount must be in steps of '+U),cash=v=>need(v<=bal('CASH'),'Not enough cash');
+ if(t==='member'){need(name,'Enter a name');DB.members.push({id,name,role:$('role').value});save()}
+ else if(t==='in'){whole(a);need(m,'Pick a member');need(!overdue(m,d).length,'Blocked: overdue loan');post(t,d,mn(m)+' → Cash',[['CASH',a],['CAP:'+m,-a,'contribution']])}
+ else if(t==='out'){whole(a);cash(a);need(a<=capital(m),'More than their capital');post(t,d,'Cash → '+mn(m),[['CAP:'+m,a,'withdrawal'],['CASH',-a]])}
+ else if(t==='invest'){whole(a);cash(a);need(name,'Enter a name');const sh=shares(d);need(Object.keys(sh).length,'No capital on that date');post(t,d,'Cash → '+name,[['INV:'+id,a],['CASH',-a]],{id,name,shares:sh})}
+ else if(t==='close'){const i=items('invest').find(i=>i.id===$('item').value);need(i,'Pick an investment');need(a>=0&&a%U===0&&$('amt').value,'Enter the amount received');
+  const cost=bal('INV:'+i.id),gain=a-cost;L.push(['CASH',a],['INV:'+i.id,-cost],['INCOME',-gain],['INCOME',gain]);
+  const adm=DB.members.filter(x=>x.role!=='member'),raw=gain>0&&adm.length?Math.floor(gain*3/100):0,bonus=floor(raw);
+  if(bonus)give(L,bonus,adm.map(x=>x.id),adm.map(()=>1),'admin bonus',d);
+  toFund(L,raw-bonus,'admin bonus remainder');
+  const ids=Object.keys(i.shares);if(gain>0)give(L,gain-raw,ids,ids.map(k=>i.shares[k]),'profit share',d);else share(L,gain,i.shares,'loss share',d);post(t,d,i.name+' → Cash',L,{ref:i.id})}
+ else if(t==='loan'){whole(a);cash(a);need(m&&$('dd').value,'Pick borrower and due date');const rate=Number($('rate').value||10);
+  post(t,d,'Cash → Loan '+mn(m),[['LOAN:'+id,a],['CASH',-a]],{id,borrower:m,due:$('dd').value,interest:floor(a*rate/100),shares:shares(d)})}
+ else if(t==='repay'){const l=items('loan').find(l=>l.id===$('item').value);need(l,'Pick a loan');whole(a);
+  const p=bal('LOAN:'+l.id),pr=Math.min(a,p),int=a-pr;need(int<=interestDue(l),'Too much. The most this loan can take is '+fmt(p+interestDue(l)));
+  L.push(['CASH',a],['LOAN:'+l.id,-pr,'repayment'],['INCOME',-int],['INCOME',int]);
+  const raw=Math.floor(int/10),bonus=floor(raw),ids=Object.keys(l.shares);earn(L,l.borrower,bonus,'borrower bonus',d,l.id);toFund(L,raw-bonus,'borrower bonus remainder, '+mn(l.borrower));
+  if(int)give(L,int-raw,ids,ids.map(k=>l.shares[k]),'loan interest',d,l.id);
+  post(t,d,mn(l.borrower)+' → Cash (loan)',L,{ref:l.id,int})}
+ else if(t==='expense'){whole(a);cash(a);need(name,'Describe it');const sh=shares(d),ids=Object.keys(sh);need(ids.length,'No capital');
+  split(a,ids.map(i=>sh[i])).forEach((v,k)=>L.push(['CAP:'+ids[k],v,'expense']));L.push(['CASH',-a]);post(t,d,'Cash → '+name,L)}
+ else if(t==='sacco'){whole(a);cash(a);need(name,'Describe it');need(a<=0-bal('FUND'),'Not enough in the Sacco fund');post(t,d,'Sacco fund → '+name,[['FUND',a,'spent: '+name],['CASH',-a]])}
+ else{const l=items('loan').find(l=>l.id===$('item').value);need(l,'Pick a loan');const p=bal('LOAN:'+l.id),sh=shares(d),ids=Object.keys(sh);need(p>0&&ids.length,'Nothing to write off');
+  split(p,ids.map(i=>sh[i])).forEach((v,k)=>L.push(['CAP:'+ids[k],v,'write-off']));L.push(['LOAN:'+l.id,-p]);post(t,d,'Write-off Loan '+mn(l.borrower),L,{ref:l.id})}
+ $('msg').textContent='Saved';$('amt').value=$('name').value='';
+}catch(e){$('msg').textContent=e.message}}
+let armed;
+function reverse(no){const e=DB.events.find(x=>x.no===no),m=$('msg');
+ if(armed!==no){armed=no;draw();return}armed=null;
+ const keys=x=>x.lines.map(l=>l[0]).filter(k=>/^(LOAN|INV):/.test(k)).concat(x.meta.ref?[(x.type==='close'?'INV:':'LOAN:')+x.meta.ref]:[]);
+ const mine=keys(e),later=live().filter(x=>x.no>no&&keys(x).some(k=>mine.includes(k)));
+ if(later.length){m.textContent='Reverse these later entries first, newest first: '+later.map(x=>x.no).reverse().join(', ');m.scrollIntoView();return}
+ const lines=e.lines.map(l=>[l[0],-l[1],l[2]]);
+ if(lines.some(l=>!/^(CAP|INCOME|FUND)/.test(l[0])&&bal(l[0])+lines.reduce((a,x)=>x[0]===l[0]?a+x[1]:a,0)<0))return void(m.textContent='This would make a bucket negative.');
+ if(bal('FUND')+lines.reduce((a,x)=>x[0]==='FUND'?a+x[1]:a,0)>0)return void(m.textContent='The Sacco fund has already spent this.');
+ post(e.type,today(),'Reversal of '+no,lines,{},no)}
+const opt=(v,t)=>'<option value="'+v+'">'+esc(t)+'</option>';
+function form(){const t=$('type').value,show=(id,on)=>$(id).style.display=on?'':'none';
+ show('name',['member','invest','expense','sacco'].includes(t));show('role',t==='member');show('mem',['in','out','loan'].includes(t));
+ show('item',['close','repay','off'].includes(t));show('amt',!['member','off'].includes(t));show('rate',t==='loan');show('due',t==='loan');show('dl',t!=='member');
+ $('item').innerHTML=(t==='close'?items('invest').filter(i=>bal('INV:'+i.id)>0).map(i=>opt(i.id,i.name)):items('loan').filter(l=>bal('LOAN:'+l.id)+interestDue(l)>0).map(l=>opt(l.id,mn(l.borrower)+' · '+fmt(bal('LOAN:'+l.id)+interestDue(l))+' owed'))).join('')}
+function draw(){
+ $('top').innerHTML='<p>Cash <b>'+fmt(bal('CASH'))+'</b><br>Sacco fund <b>'+fmt(0-bal('FUND'))+'</b><br>Income not shared <b>'+fmt(0-bal('INCOME'))+'</b></p>'+(DB.check?'<p><b>Import check</b><br>'+DB.check.map(esc).join('<br>')+'</p>':'');
+ $('mem').innerHTML=DB.members.map(m=>opt(m.id,m.name)).join('');form();
+ $('mems').innerHTML=DB.members.map(m=>'<p>'+esc(m.name)+' <b style="float:right">'+fmt(capital(m.id))+'</b></p>').join('');
+ $('items').innerHTML=items('invest').filter(i=>bal('INV:'+i.id)).map(i=>'<p>'+esc(i.name)+': '+fmt(bal('INV:'+i.id))+'</p>').join('')+items('loan').filter(l=>bal('LOAN:'+l.id)+interestDue(l)).map(l=>'<p>Loan '+esc(mn(l.borrower))+': '+fmt(bal('LOAN:'+l.id))+' principal, '+fmt(interestDue(l))+' interest, due '+l.due+'</p>').join('');
+ $('fund').innerHTML=fundRows().reverse().map(([ref,e,l])=>'<p><b>'+ref+'</b> · '+e.no+' · '+e.date+'<br>'+esc(l[2])+'<b style="float:right">'+(l[1]<0?'+':'−')+fmt(Math.abs(l[1]))+'</b></p>').join('');
+ $('log').innerHTML=[...DB.events].reverse().map(e=>'<p><b>'+e.no+'</b> '+e.date+'<br>'+esc(e.memo)+'<br><small>'+e.lines.map(l=>esc(label(l[0]))+' '+(l[1]>0?'+':'−')+fmt(Math.abs(l[1]))+(l[2]?' ('+l[2]+')':'')).join('<br>')+'</small>'+(e.rev||reversed(e)||e.type==='opening'?'':'<button onclick="reverse(\''+e.no+'\')">'+(armed===e.no?'Tap again to reverse':'Reverse')+'</button>')+'</p>').join('')}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'}));a.download='InvestGroup-'+today()+'.json';a.click()}
+// Old backups come in as one balanced opening entry
+function convert(o){
+ const tx=o.transactions||[],inv=o.investments||[],loans=o.loans||[],sum=f=>tx.filter(f).reduce((s,t)=>s+t.amount,0);
+ const cash=sum(t=>['contribution','return'].includes(t.type)||t.type==='loan_repayment'&&!t.isAutoRepay)+inv.filter(i=>i.status==='closed').reduce((s,i)=>s+i.currentValue,0)-sum(t=>['withdrawal','expense'].includes(t.type))-inv.reduce((s,i)=>s+i.amount,0)-loans.reduce((s,l)=>s+l.amount,0);
+ DB={v:3,members:o.members.map(m=>({id:m.id,name:m.name,role:m.role||'member'})),events:[]};
+ const report=[];const add=(type,memo,lines,meta)=>{lines.push(['INCOME',-lines.reduce((s,l)=>s+l[1],0)]);post(type,today(),memo,lines,meta)};
+ add('opening','Opening cash and capital',[['CASH',near(cash)],...o.members.map(m=>['CAP:'+m.id,-near((m.capitalAccount||{}).balance||0),'opening'])]);
+ inv.filter(i=>i.status!=='closed').forEach(i=>{const sh={};(i.contributions||[]).forEach(c=>sh[c.memberId]=(sh[c.memberId]||0)+c.amount);add('invest','Opening: '+i.name,[['INV:'+i.id,near(i.amount)]],{id:i.id,name:i.name,shares:sh})});
+ loans.filter(l=>!l.writtenOff).forEach(l=>{const due=l.amount*(1+l.rate/100)-l.repaid;if(due<=0)return;
+  add('loan','Opening loan: '+l.borrower,[['LOAN:'+l.id,near(Math.max(0,l.amount-l.repaid))]],{id:l.id,borrower:l.borrowerMemberId,due:l.dueDate||'9999-12-31',interest:near(Math.min(due,l.amount*l.rate/100)),shares:Object.fromEntries((l.equitySnapshot||[]).map(e=>[e.memberId,e.pctEquity]))})});
+ const row=(n,was,now)=>report.push(n+': old '+fmt(Math.round(was))+', new '+fmt(now));
+ row('Cash',cash,bal('CASH'));o.members.forEach(m=>row(m.name,(m.capitalAccount||{}).balance||0,capital(m.id)));
+ report.push('Income not shared (balancing figure): '+fmt(0-bal('INCOME')));
+ DB.check=report;save()}
+async function load(f){try{const o=JSON.parse(await f.text());if(o.v===3){DB=o;save()}else if(DB.events.length)$('msg').textContent='Old backups can only be imported into an empty app';else convert(o)}catch(e){$('msg').textContent='Import failed: '+e.message}}
+$('date').value=today();draw();
+
+function tab(i){document.querySelectorAll('section').forEach((x,k)=>x.classList.toggle('on',k===i));document.querySelectorAll('nav button').forEach((x,k)=>x.classList.toggle('on',k===i));$('pill').style.transform='translateX('+i*100+'%)';$('msg').textContent='';scrollTo(0,0)}
+let shown='',timer;const base=draw;
+draw=function(){base();
+ const sum=p=>[...new Set(DB.events.flatMap(e=>e.lines.map(l=>l[0])))].filter(k=>k.startsWith(p)).reduce((a,k)=>a+bal(k),0);
+ const v=[['Cash',bal('CASH'),'--cash'],['Invested',sum('INV:'),'--inv'],['Loans',sum('LOAN:'),'--loan']],total=v.reduce((a,x)=>a+Math.max(0,x[1]),0)||1,key=v.map(x=>x[1]).join();
+ if(key!==shown){shown=key;$('vessels').innerHTML=v.map(([n,x,c])=>'<div class="v glass">'+n+'<b>'+fmt(x)+'</b><i style="background:var('+c+');--top:'+(100-Math.max(0,x)/total*62)+'%"></i></div>').join('')}
+ const open=[...document.querySelectorAll('#mems details[open]')].map(d=>d.dataset.id);
+ $('mems').innerHTML=DB.members.map(m=>'<p><details data-id="'+m.id+'"'+(open.includes(m.id)?' open':'')+'><summary>'+esc(m.name)+'<b style="float:right">'+fmt(capital(m.id))+'</b></summary></details></p>').join('');
+ document.querySelectorAll('#mems details').forEach(d=>d.insertAdjacentHTML('beforeend','<div>'+(DB.events.flatMap(e=>e.lines.filter(l=>l[0]==='CAP:'+d.dataset.id).map(l=>e.no+' '+esc(l[2]||'')+'<b style="float:right">'+(l[1]<0?'+':'−')+fmt(Math.abs(l[1]))+'</b>')).join('<br>')||'No entries yet')+'</div>'));
+};
+new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>$('msg').textContent='',4000)}).observe($('msg'),{childList:true});
+draw();
+
+const CHIPS=[['in','+ In'],['out','− Out'],['invest','Invest'],['close','Close'],['loan','Loan'],['repay','Repay'],['expense','Expense'],['sacco','Sacco'],['member','Member'],['off','Write-off']];
+function pick(t,item){$('type').value=t;form();if(item)$('item').value=item;$('chips').innerHTML=CHIPS.map(([k,n])=>'<button class="'+(k===t?'on':'')+'" onclick="pick(\''+k+'\')">'+n+'</button>').join('');preview()}
+function go(t,item){tab(1);pick(t,item)}
+// Dry run of the real Save: build the entry, read it, then remove it
+function preview(){const t=$('type').value,box=$('pre'),m=$('mem').value;box.className='';box.innerHTML='';
+ if(t==='in'&&overdue(m,$('date').value||today()).length){box.className='bad';box.textContent=mn(m)+' has an overdue loan. Contributions are blocked until it is repaid.';return}
+ if(t==='member'||(t!=='off'&&!$('amt').value))return;
+ const keep=[$('amt').value,$('name').value,$('msg').textContent],real=save,n=DB.events.length;let e,err;
+ save=()=>{};try{$('msg').textContent='';submit();e=DB.events[n];err=$('msg').textContent}finally{DB.events.splice(n);save=real;[$('amt').value,$('name').value,$('msg').textContent]=keep}
+ if(!e){box.className='bad';box.textContent=err;return}
+ const tot=f=>e.lines.filter(f).reduce((a,l)=>a+l[1],0),head=[];
+ if(t==='repay'){head.push('Principal '+fmt(-tot(l=>l[0].startsWith('LOAN:')&&l[2]==='repayment')),'Interest '+fmt(e.meta.int))}
+ if(t==='close'){const g=Number(keep[0])+tot(l=>l[0].startsWith('INV:'));head.push((g<0?'Loss ':'Gain ')+fmt(Math.abs(g)))}
+ const f=-tot(l=>l[0]==='FUND');if(f>0)head.push('To Sacco fund '+fmt(f));
+ box.innerHTML='<b>Preview</b><br>'+head.join('<br>')+(head.length?'<br>':'')+e.lines.filter(l=>l[0]!=='INCOME').map(l=>{const v=/^(CAP|FUND)/.test(l[0])?-l[1]:l[1];return esc(label(l[0]))+' '+(v>0?'+':'−')+fmt(Math.abs(v))+(l[2]?' <small>'+esc(l[2])+'</small>':'')}).join('<br>')}
+['mem','item','amt','name','rate','date','dd'].forEach(id=>$(id).addEventListener('input',preview));
+let filter='All';
+function filterLog(){const q=$('find').value.toLowerCase(),list=[...DB.events].reverse();
+ [...$('log').children].forEach((row,k)=>{const e=list[k],has=x=>e.lines.some(l=>l[0].startsWith(x));
+  const ok=filter==='All'||filter==='Loans'&&has('LOAN:')||filter==='Investments'&&has('INV:')||filter==='Reversed'&&(e.rev||reversed(e));
+  row.style.display=ok&&row.textContent.toLowerCase().includes(q)?'':'none'})}
+function setFilter(f){filter=f;$('filters').innerHTML=['All','Loans','Investments','Reversed'].map(x=>'<button class="'+(x===f?'on':'')+'" onclick="setFilter(\''+x+'\')">'+x+'</button>').join('');filterLog()}
+$('vessels').onclick=ev=>{const v=ev.target.closest('.v');if(!v)return;const k=[...$('vessels').children].indexOf(v);if(!k)return tab(3);
+ const rows=$('items').querySelectorAll(k===1?'[data-inv]':'[data-loan]');if(!rows.length)return $('msg').textContent=k===1?'No open investments':'No active loans';
+ rows.forEach(r=>r.classList.add('flash'));rows[0].scrollIntoView({block:'center'});setTimeout(()=>rows.forEach(r=>r.classList.remove('flash')),1500)};
+const prev=draw;
+draw=function(){prev();
+ const sum=p=>DB.events.reduce((a,e)=>a+e.lines.reduce((b,l)=>l[0].startsWith(p)?b+l[1]:b,0),0);
+ $('worth').innerHTML='<p>Total group worth<b>'+fmt(bal('CASH')+sum('INV:')+sum('LOAN:')+bal('FUND'))+'</b><small>Cash + invested + loans − Sacco fund</small></p>';
+ $('items').innerHTML=items('invest').filter(i=>bal('INV:'+i.id)).map(i=>'<p data-inv>'+esc(i.name)+': '+fmt(bal('INV:'+i.id))+'<button onclick="go(\'close\',\''+i.id+'\')">Close</button></p>').join('')+items('loan').filter(l=>bal('LOAN:'+l.id)+interestDue(l)).map(l=>'<p data-loan>Loan '+esc(mn(l.borrower))+': '+fmt(bal('LOAN:'+l.id))+' principal, '+fmt(interestDue(l))+' interest, due '+l.due+'<button onclick="go(\'repay\',\''+l.id+'\')">Repay</button></p>').join('');
+ const all=Object.values(shares()).reduce((a,b)=>a+b,0);
+ document.querySelectorAll('#mems details').forEach(d=>{const id=d.dataset.id,late=overdue(id,today()).length,has=items('loan').some(l=>l.borrower===id&&bal('LOAN:'+l.id)+interestDue(l)>0);
+  d.querySelector('summary').innerHTML=esc(mn(id))+(late?'<span class="tag late">Overdue</span>':has?'<span class="tag">Loan</span>':'')+'<b style="float:right">'+fmt(capital(id))+' <small>'+(all?(Math.max(0,capital(id))/all*100).toFixed(1):'0.0')+'%</small></b>'});
+ const list=[...DB.events].reverse();
+ [...$('log').children].forEach((row,k)=>{const e=list[k],btn=row.querySelector('button'),d=document.createElement('details');d.open=armed===e.no;
+  const sm=document.createElement('summary');sm.innerHTML='<b>'+e.no+'</b> '+e.date+'<br>'+esc(e.memo);d.append(sm,row.querySelector('small'));if(btn)d.append(btn);row.replaceChildren(d)});
+ filterLog()};
+setFilter('All');draw();pick('in');
+</script></body></html>
